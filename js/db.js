@@ -51,3 +51,10 @@ export const importData = (data, replace, meta) => tx([...STORES, 'backups'], 'r
   }
 });
 export const lastBackup = async () => (await get('backups', 'last'))?.payload;
+export const save = pairs => tx([...new Set(pairs.map(p => p[0]))], 'readwrite', t => pairs.forEach(([s, v]) => t.objectStore(s).put(stamp(v))));
+export const remove = (s, id) => tx(s, 'readwrite', t => { t.objectStore(s).delete(id); });
+// Не відновлює запис, видалений в іншій вкладці.
+export const update = (s, id, make) => tx(s, 'readwrite', t => {
+  const os = t.objectStore(s), r = os.get(id);
+  r.onsuccess = () => r.result ? os.put(stamp(make(r.result))) : t.abort();
+});

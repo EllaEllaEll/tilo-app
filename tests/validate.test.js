@@ -27,7 +27,7 @@ const bad = {
   'повторний ID': j => j.data.targets.push({...j.data.targets[0]}),
   'запис не обʼєкт': j => j.data.targets = [null],
   'чужий застосунок': j => j.app = 'x',
-  'новіша версія': j => j.schemaVersion = 2,
+  'новіша версія': j => j.schemaVersion = 99,
   'ще не підтримані записи': j => j.data.diary = [{id: 'a', updatedAt: at}]
 };
 for (const [name, spoil] of Object.entries(bad)) test('відхиляє: ' + name, () => {

@@ -1,9 +1,11 @@
 import * as db from './db.js';
 import * as backup from './backup.js';
 import {TABS, FIELDS, settingsView} from './views.js';
+import * as food from './food.js';
 import {inRange} from './validate.js';
 const channel = 'BroadcastChannel' in self ? new BroadcastChannel('tilo:' + location.pathname) : null;
 const changed = () => channel?.postMessage('changed');
+TABS[2].view = food.view;
 const $ = s => document.querySelector(s);
 const state = {tab: 0, sub: 0, settings: {id: 'main', theme: 'auto'}, target: {}, pending: null};
 const today = () => new Date().toLocaleDateString('sv');
@@ -14,7 +16,8 @@ function toast(text) {
 const current = list => list.filter(t => t.id <= today()).sort((a, b) => a.id.localeCompare(b.id)).at(-1) || {};
 async function load() {
   state.settings = await db.get('settings', 'main') || {id: 'main', theme: 'auto'};
-  state.target = current(await db.all('targets'));
+  state.targets = await db.all('targets'); state.target = current(state.targets);
+  state.products = await db.all('products'); state.diary = await db.all('diary');
 }
 async function render() {
   const settingsOpen = state.tab === 'settings', t = TABS[state.tab];
@@ -57,19 +60,23 @@ async function importPending(replace) {
 const fail = e => { if (e.name !== 'AbortError') toast('Не вдалося: ' + (e.name === 'QuotaExceededError' ? 'на пристрої бракує місця' : e.name === 'SyntaxError' ? 'файл не є коректним JSON' : e.message)); };
 if (channel) channel.onmessage = () => {
   // Не перемальовуємо, поки людина вводить значення або підтверджує імпорт.
-  if (!state.pending && !document.activeElement?.matches('input,select')) load().then(render).catch(fail);
+  if (!state.pending && !food.busy() && !document.activeElement?.matches('input,select')) load().then(render).catch(fail);
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
+  if (d.food) return food.action(d).then(async saved => { if (saved) { await load(); changed(); toast('Збережено ✓'); } await render(); }).catch(fail);
+  if (d.tab || d.sub || b.id === 'gear') food.reset();
   if (b.id === 'gear' || d.go) state.tab = 'settings';
   else if (d.tab) { state.tab = +d.tab; state.sub = 0; }
   else if (d.sub) state.sub = +d.sub;
   else return actions[d.act]?.().catch(fail);
   render().catch(fail);
 });
+document.addEventListener('input', e => { if (e.target.id === 'search') food.filter(e.target.value); });
 document.addEventListener('change', async e => {
   const el = e.target;
+  if (el.dataset.day !== undefined) { food.setDay(el.value); return render().catch(fail); }
   try {
     if (el.id === 'file' && el.files[0]) {
       state.pending = null; $('#choice').hidden = true;
